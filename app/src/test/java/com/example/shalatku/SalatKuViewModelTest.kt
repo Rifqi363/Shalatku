@@ -1,13 +1,33 @@
 package com.example.shalatku
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
-// Plain JVM tests: the ViewModel has no Context, so no emulator is needed.
-// M13: state is read from vm.uiState.value, and every action goes through onEvent (CP3).
+// Plain JVM tests. Room and DataStore are replaced by the fakes in FakeData.kt,
+// and the main dispatcher runs coroutines immediately, so the checks stay synchronous.
+@OptIn(ExperimentalCoroutinesApi::class)
 class SalatKuViewModelTest {
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun newVm() = SalatKuViewModel(dao = FakePrayerLogDao(), settings = FakeSettings())
 
     private fun SalatKuViewModel.tap(times: Int) =
         repeat(times) { onEvent(SalatKuEvent.TasbihIncremented) }
@@ -16,7 +36,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun startsEmpty() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         assertEquals(SalatKuUiState(), vm.state)
         assertEquals(0, vm.state.tasbihCount)
         assertEquals(0, vm.state.completedRounds)
@@ -28,7 +48,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun incrementTasbihCountsUp() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.tap(12)
         assertEquals(12, vm.state.tasbihCount)
         assertEquals(0, vm.state.completedRounds)
@@ -36,7 +56,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun roundIsNotCompleteAt32Taps() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.tap(32)
         assertEquals(32, vm.state.tasbihCount)
         assertEquals(0, vm.state.completedRounds)
@@ -44,7 +64,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun the33rdTapCompletesARoundAndStartsANewOne() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.tap(33)
         assertEquals(0, vm.state.tasbihCount)
         assertEquals(1, vm.state.completedRounds)
@@ -52,7 +72,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun countContinuesInTheNewRound() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.tap(33 + 5)
         assertEquals(5, vm.state.tasbihCount)
         assertEquals(1, vm.state.completedRounds)
@@ -60,7 +80,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun roundsAccumulate() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.tap(33 * 3 + 1)
         assertEquals(1, vm.state.tasbihCount)
         assertEquals(3, vm.state.completedRounds)
@@ -68,7 +88,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun resetTasbihClearsCountAndRounds() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.tap(40)
         vm.onEvent(SalatKuEvent.TasbihReset)
         assertEquals(0, vm.state.tasbihCount)
@@ -77,7 +97,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun resetTasbihLeavesPrayersAndDayAlone() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.onEvent(SalatKuEvent.PrayerToggled("Subuh"))
         vm.onEvent(SalatKuEvent.DaySelected(3))
         vm.tap(5)
@@ -88,7 +108,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun togglePrayerTicksThenUnticks() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.onEvent(SalatKuEvent.PrayerToggled("Subuh"))
         assertEquals(listOf("Subuh"), vm.state.donePrayers)
         vm.onEvent(SalatKuEvent.PrayerToggled("Subuh"))
@@ -97,7 +117,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun togglePrayerKeepsTickOrderAndNeverDuplicates() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.onEvent(SalatKuEvent.PrayerToggled("Dzuhur"))
         vm.onEvent(SalatKuEvent.PrayerToggled("Subuh"))
         vm.onEvent(SalatKuEvent.PrayerToggled("Isya"))
@@ -108,7 +128,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun selectDayStoresTheIndex() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.onEvent(SalatKuEvent.DaySelected(4))
         assertEquals(4, vm.state.selectedDay)
         vm.onEvent(SalatKuEvent.DaySelected(0))
@@ -118,8 +138,8 @@ class SalatKuViewModelTest {
     @Test
     fun separateInstancesDoNotShareState() {
         // This is why the app must use viewModel() and never the constructor in a composable.
-        val a = SalatKuViewModel()
-        val b = SalatKuViewModel()
+        val a = newVm()
+        val b = newVm()
         a.tap(7)
         a.onEvent(SalatKuEvent.PrayerToggled("Ashar"))
         a.onEvent(SalatKuEvent.DaySelected(2))
@@ -133,7 +153,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun clearPrayersEmptiesTheListAndLeavesTheRestAlone() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.onEvent(SalatKuEvent.PrayerToggled("Subuh"))
         vm.onEvent(SalatKuEvent.PrayerToggled("Isya"))
         vm.onEvent(SalatKuEvent.DaySelected(2))
@@ -148,7 +168,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun setRoundSizeResetsCountButKeepsCompletedRounds() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.tap(33 + 10)
         vm.onEvent(SalatKuEvent.RoundSizeSelected(99))
         assertEquals(99, vm.state.roundSize)
@@ -158,7 +178,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun aRoundEndsAtTheChosenRoundSize() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.onEvent(SalatKuEvent.RoundSizeSelected(100))
         vm.tap(99)
         assertEquals(99, vm.state.tasbihCount)
@@ -172,7 +192,7 @@ class SalatKuViewModelTest {
 
     @Test
     fun doneCountFollowsDonePrayers() {
-        val vm = SalatKuViewModel()
+        val vm = newVm()
         vm.onEvent(SalatKuEvent.PrayerToggled("Subuh"))
         vm.onEvent(SalatKuEvent.PrayerToggled("Dzuhur"))
         assertEquals(2, vm.state.doneCount)

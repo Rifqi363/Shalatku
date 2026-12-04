@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -54,12 +55,18 @@ class MainActivity : ComponentActivity() {
 }
 
 // Only this composable knows the ViewModel. Screens get values and lambdas.
+// The factory gives the ViewModel its Room DAO and DataStore settings.
 @Composable
-fun ShalatkuApp(viewModel: SalatKuViewModel = viewModel()) {
+fun ShalatkuApp(
+    viewModel: SalatKuViewModel = viewModel(
+        factory = SalatKuViewModelFactory(LocalContext.current.applicationContext)
+    )
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val destination = entry?.destination
+    // PrayerDetail is a secondary destination: the bar is hidden there.
     val showBottomBar = destination?.hasRoute<PrayerDetail>() != true
 
     val expanded = LocalConfiguration.current.screenWidthDp >= EXPANDED_WIDTH_DP
@@ -104,12 +111,18 @@ fun ShalatkuApp(viewModel: SalatKuViewModel = viewModel()) {
         ) {
             composable<Home> {
                 HomeScreen(
+                    prayers = uiState.prayers,
+                    isLoading = uiState.isLoading,
+                    errorMessage = uiState.errorMessage,
+                    reminder = uiState.reminder,
                     selectedDay = uiState.selectedDay,
                     onSelectDay = { viewModel.onEvent(SalatKuEvent.DaySelected(it)) },
-                    prayerTimes = uiState.prayerTimes,
-                    onRefreshPrayerTimes = { viewModel.onEvent(SalatKuEvent.PrayerTimesRefreshed) },
+                    onLoad = { viewModel.onEvent(SalatKuEvent.PrayersLoadRequested) },
+                    onLoadWithError = { viewModel.onEvent(SalatKuEvent.PrayersLoadRequestedWithFailure) },
+                    onCancel = { viewModel.onEvent(SalatKuEvent.PrayersLoadCancelled) },
                     days = days,
-                    expanded = expanded
+                    expanded = expanded,
+                    qiblaDirection = uiState.qiblaDirection
                 )
             }
             composable<Tracker> {

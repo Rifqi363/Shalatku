@@ -25,38 +25,52 @@ import androidx.compose.ui.unit.dp
 import com.example.shalatku.ui.theme.ShalatkuTheme
 
 // Stateless. `expanded` is an M11 detail: false = one column, true = list + Qibla placeholder.
-// HW13: the prayer list comes from `prayerTimes` (loading / success / error), so Home shows each
-// prayer once. `days[0]` is today when the app passes upcomingDays().
+// `days[0]` is today when the app passes upcomingDays().
 @Composable
 fun HomeScreen(
+    prayers: List<Prayer>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    reminder: String?,
     selectedDay: Int,
     onSelectDay: (Int) -> Unit,
-    prayerTimes: PrayerTimesUiState,
-    onRefreshPrayerTimes: () -> Unit,
+    onLoad: () -> Unit,
+    onLoadWithError: () -> Unit,
+    onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     days: List<DayLabel> = sampleDays,
-    expanded: Boolean = false
+    expanded: Boolean = false,
+    qiblaDirection: Double? = null
 ) {
     if (expanded) {
         Row(modifier) {
             PrayerList(
-                days, selectedDay, onSelectDay, prayerTimes, onRefreshPrayerTimes,
-                Modifier.weight(1f)
+                prayers, isLoading, errorMessage, reminder, qiblaDirection, days, selectedDay,
+                onSelectDay, onLoad, onLoadWithError, onCancel, Modifier.weight(1f)
             )
             QiblaPlaceholder(Modifier.weight(1f).fillMaxHeight().padding(16.dp))
         }
     } else {
-        PrayerList(days, selectedDay, onSelectDay, prayerTimes, onRefreshPrayerTimes, modifier)
+        PrayerList(
+            prayers, isLoading, errorMessage, reminder, qiblaDirection, days, selectedDay,
+            onSelectDay, onLoad, onLoadWithError, onCancel, modifier
+        )
     }
 }
 
 @Composable
 private fun PrayerList(
+    prayers: List<Prayer>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    reminder: String?,
+    qiblaDirection: Double?,
     days: List<DayLabel>,
     selectedDay: Int,
     onSelectDay: (Int) -> Unit,
-    prayerTimes: PrayerTimesUiState,
-    onRefreshPrayerTimes: () -> Unit,
+    onLoad: () -> Unit,
+    onLoadWithError: () -> Unit,
+    onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val day = days.getOrNull(selectedDay)
@@ -75,14 +89,19 @@ private fun PrayerList(
             DateStrip(days, selectedDay, onSelectDay, Modifier.padding(bottom = 8.dp))
         }
         item {
-            // M11 hierarchy: hero first, then the list, then secondary text.
             HeroCard(day, Modifier.padding(horizontal = 16.dp))
         }
         item {
             PrayerTimesSection(
-                state = prayerTimes,
-                onRefresh = onRefreshPrayerTimes,
+                prayers = prayers,
+                isLoading = isLoading,
+                errorMessage = errorMessage,
+                reminder = reminder,
+                onLoad = onLoad,
+                onLoadWithError = onLoadWithError,
+                onCancel = onCancel,
                 title = title,
+                qiblaDirection = qiblaDirection,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
@@ -91,7 +110,6 @@ private fun PrayerList(
 
 @Composable
 private fun HeroCard(day: DayLabel?, modifier: Modifier = Modifier) {
-    // One source for the app name (it was typed as "Shalatku" here and "SalatKu" in strings.xml).
     val appName = stringResource(R.string.app_name)
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -114,7 +132,6 @@ fun PrayerCard(prayer: Prayer, modifier: Modifier = Modifier) {
     Card(
         modifier
             .fillMaxWidth()
-            // M11: TalkBack reads "Subuh, 04:35" as one item.
             .semantics(mergeDescendants = true) {
                 contentDescription = "${prayer.name}, ${prayer.time}"
             }
@@ -130,7 +147,6 @@ fun PrayerCard(prayer: Prayer, modifier: Modifier = Modifier) {
     }
 }
 
-// Empty on purpose: the Qibla compass arrives in a later meeting.
 @Composable
 private fun QiblaPlaceholder(modifier: Modifier = Modifier) {
     Card(
@@ -146,21 +162,14 @@ private fun QiblaPlaceholder(modifier: Modifier = Modifier) {
     }
 }
 
-private val previewTimes = PrayerTimesUiState.Success(samplePrayers)
-
 @Preview(showBackground = true)
 @Composable
 fun HomeScreenPreview() {
     ShalatkuTheme {
-        HomeScreen(selectedDay = 2, onSelectDay = {}, prayerTimes = previewTimes, onRefreshPrayerTimes = {})
-    }
-}
-
-@Preview(showBackground = true, fontScale = 2f)
-@Composable
-fun HomeScreenLargeFontPreview() {
-    ShalatkuTheme {
-        HomeScreen(selectedDay = 2, onSelectDay = {}, prayerTimes = previewTimes, onRefreshPrayerTimes = {})
+        HomeScreen(
+            prayers = samplePrayers, isLoading = false, errorMessage = null, reminder = null,
+            selectedDay = 2, onSelectDay = {}, onLoad = {}, onLoadWithError = {}, onCancel = {}
+        )
     }
 }
 
@@ -168,7 +177,10 @@ fun HomeScreenLargeFontPreview() {
 @Composable
 fun HomeScreenDarkPreview() {
     ShalatkuTheme {
-        HomeScreen(selectedDay = 2, onSelectDay = {}, prayerTimes = previewTimes, onRefreshPrayerTimes = {})
+        HomeScreen(
+            prayers = samplePrayers, isLoading = true, errorMessage = null, reminder = null,
+            selectedDay = 2, onSelectDay = {}, onLoad = {}, onLoadWithError = {}, onCancel = {}
+        )
     }
 }
 
@@ -177,8 +189,9 @@ fun HomeScreenDarkPreview() {
 fun HomeScreenExpandedPreview() {
     ShalatkuTheme {
         HomeScreen(
-            selectedDay = 2, onSelectDay = {}, prayerTimes = previewTimes,
-            onRefreshPrayerTimes = {}, expanded = true
+            prayers = samplePrayers, isLoading = false, errorMessage = "No connection", reminder = null,
+            selectedDay = 2, onSelectDay = {}, onLoad = {}, onLoadWithError = {}, onCancel = {},
+            expanded = true
         )
     }
 }
