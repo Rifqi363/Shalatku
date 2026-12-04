@@ -104,10 +104,15 @@ fun ShalatkuApp(viewModel: SalatKuViewModel = viewModel()) {
         ) {
             composable<Home> {
                 HomeScreen(
+                    prayers = uiState.prayers,
+                    isLoading = uiState.isLoading,
+                    errorMessage = uiState.errorMessage,
+                    reminder = uiState.reminder,
                     selectedDay = uiState.selectedDay,
                     onSelectDay = { viewModel.onEvent(SalatKuEvent.DaySelected(it)) },
-                    prayerTimes = uiState.prayerTimes,
-                    onRefreshPrayerTimes = { viewModel.onEvent(SalatKuEvent.PrayerTimesRefreshed) },
+                    onLoad = { viewModel.onEvent(SalatKuEvent.PrayersLoadRequested) },
+                    onLoadWithError = { viewModel.onEvent(SalatKuEvent.PrayersLoadRequestedWithFailure) },
+                    onCancel = { viewModel.onEvent(SalatKuEvent.PrayersLoadCancelled) },
                     days = days,
                     expanded = expanded
                 )

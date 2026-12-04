@@ -2,22 +2,27 @@ package com.example.shalatku
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.delay
+import com.example.shalatku.data.PrayerRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 
-class SalatKuViewModel : ViewModel() {
+class SalatKuViewModel(
+    private val repository: PrayerRepository = PrayerRepository()
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SalatKuUiState())
     val uiState: StateFlow<SalatKuUiState> = _uiState.asStateFlow()
 
     // Not UI state: no screen reads it.
-    private var loadCalls = 0
+    private var loadJob: Job? = null
 
-    // M13 CP3: the one public entry point. Every function below is private.
     fun onEvent(event: SalatKuEvent) {
         when (event) {
             is SalatKuEvent.PrayerToggled -> togglePrayer(event.name)
@@ -26,17 +31,15 @@ class SalatKuViewModel : ViewModel() {
             SalatKuEvent.TasbihIncremented -> incrementTasbih()
             SalatKuEvent.TasbihReset -> resetTasbih()
             is SalatKuEvent.RoundSizeSelected -> setRoundSize(event.size)
-            SalatKuEvent.PrayerTimesRefreshed -> loadPrayerTimes()
+            SalatKuEvent.PrayersLoadRequested -> loadPrayers()
+            SalatKuEvent.PrayersLoadRequestedWithFailure -> loadPrayers(shouldFail = true)
+            SalatKuEvent.PrayersLoadCancelled -> cancelLoading()
         }
     }
 
     private fun togglePrayer(name: String) {
         _uiState.update { state ->
-            val done = if (name in state.donePrayers) {
-                state.donePrayers - name
-            } else {
-                state.donePrayers + name
-            }
+            val done = if (name in state.donePrayers) state.donePrayers - name else state.donePrayers + name
             state.copy(donePrayers = done)
         }
     }
@@ -65,30 +68,35 @@ class SalatKuViewModel : ViewModel() {
     }
 
     private fun setRoundSize(size: Int) {
-        // HW12 rule: a new target resets the current count but keeps the completed rounds.
         _uiState.update { it.copy(roundSize = size, tasbihCount = 0) }
     }
 
-    // HW13: call 1 succeeds, 2 fails, 3 succeeds, and so on.
-    private fun loadPrayerTimes() {
-        if (_uiState.value.prayerTimes is PrayerTimesUiState.Loading) return
-
-        loadCalls++
-        val shouldFail = loadCalls % 2 == 0
-
-        _uiState.update { it.copy(prayerTimes = PrayerTimesUiState.Loading) }
-
-        viewModelScope.launch {
-            delay(1500)
-            _uiState.update {
-                it.copy(
-                    prayerTimes = if (shouldFail) {
-                        PrayerTimesUiState.Error("Gagal memuat jadwal salat. Coba lagi.")
-                    } else {
-                        PrayerTimesUiState.Success(samplePrayers)
+    private fun loadPrayers(shouldFail: Boolean = false) {
+        loadJob?.cancel() // a new load replaces any load still in flight
+        loadJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                coroutineScope {
+                    // both calls run at the same time
+                    val prayersDeferred = async {
+                        if (shouldFail) repository.getPrayersWithFailure() else repository.getPrayers()
                     }
-                )
+                    val reminderDeferred = async { repository.getReminder() }
+                    val prayers = prayersDeferred.await()
+                    val reminder = reminderDeferred.await()
+                    _uiState.update {
+                        it.copy(prayers = prayers, reminder = reminder, isLoading = false)
+                    }
+                }
+            } catch (e: IOException) {
+                // only the expected error: CancellationException must keep propagating
+                _uiState.update { it.copy(isLoading = false, errorMessage = e.message) }
             }
         }
+    }
+
+    private fun cancelLoading() {
+        loadJob?.cancel()
+        _uiState.update { it.copy(isLoading = false) }
     }
 }

@@ -8,6 +8,7 @@ sealed interface SalatKuEvent {
     data object TasbihReset : SalatKuEvent
     data class RoundSizeSelected(val size: Int) : SalatKuEvent
 
-    // HW13: Refresh and Retry in the prayer-times section both send this.
-    data object PrayerTimesRefreshed : SalatKuEvent
+    data object PrayersLoadRequested : SalatKuEvent
+    data object PrayersLoadRequestedWithFailure : SalatKuEvent
+    data object PrayersLoadCancelled : SalatKuEvent
 }
